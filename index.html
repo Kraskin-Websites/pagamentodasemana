@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Calculadora de Pagamento - Motoboy</title>
+  <style>
+    :root{
+      --bg:#f7f7fb; --card:#ffffff; --accent:#6b46c1; --muted:#6b7280; --success:#16a34a; --danger:#ef4444;
+      --radius:12px; --gap:14px; --shadow: 0 6px 20px rgba(242, 242, 247, 0.06);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, 'Segoe UI', Roboto, 'Helvetica Neue', Arial;
+    }
+
+    html,body{height:100%;margin:0;background:linear-gradient(180deg,var(--bg),#ffffff);}
+    .wrap{max-width:1100px;margin:28px auto;padding:20px;box-sizing:border-box;}
+
+    header{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:18px}
+    h1{font-size:20px;margin:0;color:#111827}
+    p.lead{margin:0;color:var(--muted);font-size:13px}
+
+    .controls{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+    .btn{background:var(--accent);color:#fff;padding:10px 14px;border-radius:10px;border:none;cursor:pointer;box-shadow:var(--shadow);font-weight:600}
+    .btn.ghost{background:transparent;color:var(--accent);border:1px solid rgba(255, 255, 255, 0.12)}
+
+    .grid{display:grid;grid-template-columns:repeat(2,1fr);gap:var(--gap)}
+
+    .card{background:var(--card);border-radius:var(--radius);padding:14px;box-shadow:var(--shadow);display:flex;flex-direction:column;gap:8px}
+    .card .head{display:flex;align-items:center;justify-content:space-between}
+    .card input.name{font-weight:700;border:0;padding:6px 8px;border-radius:8px;background:#f3f4f6}
+
+    table{width:100%;border-collapse:collapse;font-size:14px}
+    th,td{padding:8px;text-align:left;border-bottom:1px solid #ffffff}
+    th{font-size:12px;color:var(--muted);font-weight:700}
+    td.center{text-align:center}
+
+    .small{font-size:12px;color: white}
+
+    .actions{display:flex;gap:8px}
+    .btn.small{ padding:6px 8px;font-size:13px;border-radius:8px}
+
+    .totals{display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+    .badge{background:#faf5ff;color:var(--accent);padding:6px 10px;border-radius:999px;font-weight:700}
+
+    footer{margin-top:16px;display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+
+    @media (max-width:900px){
+      .grid{grid-template-columns:1fr}
+      .wrap{padding:12px}
+      h1{font-size:18px}
+    }
+
+    input[type=number]{width:90px;padding:6px;border-radius:8px;border:1px solid #e6e9f2}
+    input[type=text]{padding:6px;border-radius:8px;border:1px solid #ffffff}
+
+    .muted{color:var(--muted)}
+    .danger{color:var(--danger)}
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <header>
+      <div>
+        <h1>Calculadora de Pagamento - Motoboy</h1>
+        <p class="lead">R$70 até 7 bandas • R$5 por banda extra • R$2 por taxa</p>
+      </div>
+      <div class="controls">
+        <button id="addRider" class="btn">Adicionar Motoboy</button>
+        <button id="resetAll" class="btn ghost">Limpar tudo</button>
+      </div>
+    </header>
+
+    <main>
+      <div id="grid" class="grid"></div>
+
+      <footer>
+        <div class="totals">
+          <div class="badge" id="grandTotal">Total geral: R$0,00</div>
+          <div class="small muted">Total de motoboys: <span id="countRiders">0</span></div>
+        </div>
+        <div class="small muted">Os dados são salvos automaticamente no navegador.</div>
+      </footer>
+    </main>
+  </div>
+
+  <template id="cardTemplate">
+    <div class="card">
+      <div class="head">
+        <input class="name" type="text" value="Motoboy" aria-label="Nome do motoboy" />
+        <div class="actions">
+          <button class="btn small add-row">Adicionar linha</button>
+          <button class="btn small ghost remove-card">Remover</button>
+        </div>
+      </div>
+      <table>
+        <thead>
+          <tr>
+            <th>Dia</th>
+            <th class="center">Bandas</th>
+            <th class="center">Taxas</th>
+            <th class="center">Total (R$)</th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody></tbody>
+      </table>
+      <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap">
+        <div class="small muted">Fórmula: 70 + max(0, bandas-7)*5 + taxas*2</div>
+        <div style="display:flex;gap:8px;align-items:center">
+          <div class="small">Subtotal:</div>
+          <div class="badge rider-total">R$0,00</div>
+        </div>
+      </div>
+    </div>
+  </template>
+
+  <template id="rowTemplate">
+    <tr>
+      <td><input type="text" class="day" placeholder="Segunda" /></td>
+      <td class="center"><input type="number" class="bandas" min="0" value="0" /></td>
+      <td class="center"><input type="number" class="taxas" min="0" value="0" /></td>
+      <td class="center totalCell">R$0,00</td>
+      <td class="center"><button class="btn small ghost remove-row">Excluir</button></td>
+    </tr>
+  </template>
+
+  <script>
+    const BASE = 70, LIMIT = 7, EXTRA = 5, TAX = 2;
+    const grid = document.getElementById('grid');
+    const addRiderBtn = document.getElementById('addRider');
+    const resetAllBtn = document.getElementById('resetAll');
+    const grandTotal = document.getElementById('grandTotal');
+    const countRiders = document.getElementById('countRiders');
+
+    const STORAGE_KEY = 'motoboy_calc_data_v1';
+
+    function money(v){return 'R$'+v.toFixed(2).replace('.',',');}
+    function calc(b,t){b=+b||0; t=+t||0; return BASE + Math.max(0,b-LIMIT)*EXTRA + t*TAX;}
+
+    function saveData(){
+      const data = Array.from(document.querySelectorAll('.card')).map(card=>{
+        const name = card.querySelector('.name').value;
+        const lines = Array.from(card.querySelectorAll('tbody tr')).map(tr=>({
+          dia: tr.querySelector('.day').value,
+          bandas: tr.querySelector('.bandas').value,
+          taxas: tr.querySelector('.taxas').value
+        }));
+        return {name, lines};
+      });
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(data));
+    }
+
+    function loadData(){
+      const json = localStorage.getItem(STORAGE_KEY);
+      if(!json) return [];
+      try { return JSON.parse(json) || []; } catch { return []; }
+    }
+
+    function updateGrandTotal(){
+      const totals = [...document.querySelectorAll('.rider-total')].map(el=>parseFloat(el.dataset.amount||'0'));
+      const sum = totals.reduce((a,b)=>a+b,0);
+      grandTotal.textContent='Total geral: '+money(sum);
+      countRiders.textContent=document.querySelectorAll('.card').length;
+      saveData();
+    }
+
+    function createCard(data){
+      const tpl=document.getElementById('cardTemplate');
+      const clone=tpl.content.firstElementChild.cloneNode(true);
+      const tbody=clone.querySelector('tbody');
+      const addRowBtn=clone.querySelector('.add-row');
+      const removeCardBtn=clone.querySelector('.remove-card');
+      const nameInput=clone.querySelector('.name');
+      const riderTotalEl=clone.querySelector('.rider-total');
+
+      function recompute(){
+        let subtotal=0;
+        tbody.querySelectorAll('tr').forEach(row=>{
+          const b=row.querySelector('.bandas').value;
+          const t=row.querySelector('.taxas').value;
+          const total=calc(b,t);
+          row.querySelector('.totalCell').textContent=money(total);
+          subtotal+=total;
+        });
+        riderTotalEl.textContent=money(subtotal);
+        riderTotalEl.dataset.amount=subtotal;
+        updateGrandTotal();
+      }
+
+      function addRow(rowData){
+        const rt=document.getElementById('rowTemplate');
+        const r=rt.content.firstElementChild.cloneNode(true);
+        if(rowData){
+          r.querySelector('.day').value=rowData.dia||'';
+          r.querySelector('.bandas').value=rowData.bandas||0;
+          r.querySelector('.taxas').value=rowData.taxas||0;
+        }
+        r.querySelectorAll('input').forEach(i=>i.addEventListener('input',recompute));
+        r.querySelector('.remove-row').addEventListener('click',()=>{r.remove();recompute();});
+        tbody.appendChild(r);
+        recompute();
+      }
+
+      addRowBtn.addEventListener('click',()=>addRow());
+      removeCardBtn.addEventListener('click',()=>{clone.remove();updateGrandTotal();});
+      nameInput.addEventListener('input',updateGrandTotal);
+
+      if(data && data.lines){data.lines.forEach(addRow);} else addRow();
+      if(data && data.name) nameInput.value=data.name;
+
+      grid.appendChild(clone);
+      updateGrandTotal();
+    }
+
+    addRiderBtn.onclick=()=>createCard({name:'Motoboy'});
+    resetAllBtn.onclick=()=>{if(confirm('Apagar todos os dados?')){localStorage.removeItem(STORAGE_KEY);grid.innerHTML='';updateGrandTotal();}};
+
+    // carregar dados salvos
+    const saved=loadData();
+    if(saved.length) saved.forEach(d=>createCard(d));
+    else createCard({name:'Motoboy 1'});
+
+    setInterval(updateGrandTotal,1000);
+  </script>
+</body>
+</html>
